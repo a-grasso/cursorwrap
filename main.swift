@@ -226,7 +226,7 @@ func flightStart() {
             usleep(500_000)
             let head = flightHead
             let dumpAll = flightDumpAll
-            if dumpAll { flightDumpAll = false; tail = max(tail, head - flightCapacity) }
+            if dumpAll { flightDumpAll = false; tail = max(0, head - flightCapacity) }
             if head - tail > flightCapacity {
                 flightWrite("... ring overran, \(head - tail - flightCapacity) records lost")
                 tail = head - flightCapacity
