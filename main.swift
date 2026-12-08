@@ -2,7 +2,7 @@ import Cocoa
 
 // Single source of truth for the shipped version: build.sh reads it out of
 // here for Info.plist, and the release workflow refuses a tag that disagrees.
-let version = "0.2.2"
+let version = "0.2.3"
 
 // MARK: - config
 
@@ -226,7 +226,7 @@ func flightStart() {
             usleep(500_000)
             let head = flightHead
             let dumpAll = flightDumpAll
-            if dumpAll { flightDumpAll = false; tail = max(tail, head - flightCapacity) }
+            if dumpAll { flightDumpAll = false; tail = max(0, head - flightCapacity) }
             if head - tail > flightCapacity {
                 flightWrite("... ring overran, \(head - tail - flightCapacity) records lost")
                 tail = head - flightCapacity
@@ -454,7 +454,6 @@ if showDisplaysAndExit {
 
 var lastLoc: CGPoint?
 var cooldownUntil: CFAbsoluteTime = 0
-var buttonsDown = 0
 var crossings = 0
 var tapDisables = 0
 var tapRef: CFMachPort?
@@ -552,7 +551,8 @@ enum Action: Equatable {
     case relocate(CGPoint)
 }
 
-func decide(loc: CGPoint, dx: Double, dy: Double, now: CFAbsoluteTime) -> Action {
+func decide(type: CGEventType, loc: CGPoint, dx: Double, dy: Double,
+            now: CFAbsoluteTime) -> Action {
     // A reconfiguration relocates the pointer as well as the geometry, so the
     // remembered position is no longer this movement's origin. Dropping it
     // costs one event's worth of overshoot instead of inventing one.
@@ -570,7 +570,9 @@ func decide(loc: CGPoint, dx: Double, dy: Double, now: CFAbsoluteTime) -> Action
     lastLoc = loc
 
     if now < cooldownUntil { return .pass }
-    if buttonsDown > 0 && !cfg.wrapWhileDragging { return .pass }
+    // Read off the event, never counted from downs and ups: one mouse-up the tap
+    // missed once left every later move looking like a drag, for five days.
+    if type != .mouseMoved && !cfg.wrapWhileDragging { return .pass }
 
     guard let c = crossing(prev: prev, loc: loc, dx: dx, dy: dy) else { return .pass }
 
@@ -631,22 +633,11 @@ func tapCB(proxy: CGEventTapProxy,
         return pass
     }
 
-    switch type {
-    case .leftMouseDown, .rightMouseDown, .otherMouseDown:
-        buttonsDown += 1
-        return pass
-    case .leftMouseUp, .rightMouseUp, .otherMouseUp:
-        buttonsDown = max(0, buttonsDown - 1)
-        return pass
-    default:
-        break
-    }
-
     if event.getIntegerValueField(.eventSourceUserData) == cwMagic { return pass }
 
     let dx = Double(event.getIntegerValueField(.mouseEventDeltaX))
     let dy = Double(event.getIntegerValueField(.mouseEventDeltaY))
-    guard case .relocate(let target) = decide(loc: event.location, dx: dx, dy: dy,
+    guard case .relocate(let target) = decide(type: type, loc: event.location, dx: dx, dy: dy,
                                               now: CFAbsoluteTimeGetCurrent())
     else { return pass }
 
@@ -693,10 +684,7 @@ if !AXIsProcessTrusted() {
 log("Accessibility granted")
 
 let types: [CGEventType] = [.mouseMoved,
-                            .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
-                            .leftMouseDown, .leftMouseUp,
-                            .rightMouseDown, .rightMouseUp,
-                            .otherMouseDown, .otherMouseUp]
+                            .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
 let mask = types.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << CGEventMask($1.rawValue)) }
 
 // Must be a modifying tap: rewriting the event location is how the crossing

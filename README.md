@@ -149,6 +149,12 @@ mouse events keep delivering deltas.
    until an event shows the pointer off it; a relocation that worked clears it
    on the very next event, and one that did not simply stops the wrapping.
    Wrapping degrading to not working beats the pointer degrading to not moving.
+7. **Tell a drag from the event, not from a count.** A drag does not wrap unless
+   `--wrap-drag` is given. Counting mouse-downs against mouse-ups to know
+   whether a button is held drifted by one every time an up went missing, and an
+   agent up for weeks ended up treating every move as a drag and never wrapped
+   again. macOS already reports motion with a button held as a `*MouseDragged`
+   event, so that is what is checked.
 
 Measuring the wall per row but picking the destination from the whole desktop is
 what fired the pointer at a far display's clamped corner as soon as the
