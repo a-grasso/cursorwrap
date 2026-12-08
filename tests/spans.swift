@@ -83,7 +83,11 @@ private func resetPipeline() {
     relocationsLost = 0
     cooldownUntil = 0
     crossings = 0
-    buttonsDown = 0
+}
+
+private func wraps(_ type: CGEventType, at loc: CGPoint, dx: Double, now: CFAbsoluteTime) -> Bool {
+    if case .relocate = decide(type: type, loc: loc, dx: dx, dy: 0, now: now) { return true }
+    return false
 }
 
 // A run of events through decide(), the way the window server would deliver
@@ -100,7 +104,8 @@ private func drive(from start: CGPoint, dx: Double, dy: Double = 0,
     var wraps = 0
     for _ in 0 ..< events {
         at = clampedMove(from: at, dx: dx, dy: dy)
-        if case .relocate(let target) = decide(loc: at, dx: dx, dy: dy, now: now) {
+        if case .relocate(let target) = decide(type: .mouseMoved, loc: at, dx: dx, dy: dy,
+                                               now: now) {
             wraps += 1
             if relocationLands { at = target }
         }
@@ -251,16 +256,45 @@ func runGeometryTests() {
         resetPipeline()
         let now: CFAbsoluteTime = 1000
         checks += 1
-        guard case .relocate(let landed) =
-                decide(loc: CGPoint(x: 1727, y: 500), dx: 40, dy: 0, now: now) else {
+        guard case .relocate(let landed) = decide(type: .mouseMoved, loc: CGPoint(x: 1727, y: 500),
+                                                  dx: 40, dy: 0, now: now) else {
             return fail("pushing off the right edge wraps", "got no relocation")
         }
         let at = clampedMove(from: landed, dx: -40, dy: 0)
         checks += 1
-        if case .relocate = decide(loc: at, dx: -40, dy: 0, now: now + 0.1) {} else {
+        if !wraps(.mouseMoved, at: at, dx: -40, now: now + 0.1) {
             fail("the opposite edge still wraps right after a wrap",
                  "pushing left from (\(at.x), \(at.y)) did not wrap")
         }
+    }
+
+    // Regression for wrapping going dead on 2026-12-03 and staying dead for five
+    // days: a mouse-up the tap never saw left a count of held buttons at 1, so
+    // every move after it was taken for a drag. No run of button events may
+    // stop a plain move from wrapping.
+    arrange("single display, a mouse-up that never arrived", [laptop]) {
+        resetPipeline()
+        _ = decide(type: .leftMouseDown, loc: CGPoint(x: 900, y: 500), dx: 0, dy: 0, now: 1000)
+        _ = decide(type: .mouseMoved, loc: CGPoint(x: 1700, y: 500), dx: 10, dy: 0, now: 1000.01)
+        checks += 1
+        if !wraps(.mouseMoved, at: CGPoint(x: 1727, y: 500), dx: 40, now: 1000.02) {
+            fail("a plain move wraps whatever button events came before it", "got no relocation")
+        }
+    }
+
+    arrange("single display, dragging", [laptop]) {
+        resetPipeline()
+        checks += 1
+        if wraps(.leftMouseDragged, at: CGPoint(x: 1727, y: 500), dx: 40, now: 1000) {
+            fail("a drag does not wrap by default", "got a relocation")
+        }
+        cfg.wrapWhileDragging = true
+        resetPipeline()
+        checks += 1
+        if !wraps(.leftMouseDragged, at: CGPoint(x: 1727, y: 500), dx: 40, now: 1000) {
+            fail("--wrap-drag wraps a drag", "got no relocation")
+        }
+        cfg.wrapWhileDragging = false
     }
 
     for f in failures { log("FAIL \(f)") }

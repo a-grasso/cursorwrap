@@ -69,7 +69,8 @@ sustained stall. This family cannot cause a persistent freeze.
 3. `buttonsDown` is a counter that desyncs permanently if a mouseUp is missed
    (happens whenever the tap is disabled between down and up - measured 3
    timeouts in 12 s). Sticks >0 and wrapping silently stops forever. This is
-   very likely the "cursorwrap just stopped working" failure mode.
+   very likely the "cursorwrap just stopped working" failure mode. Confirmed
+   and fixed in v0.2.3: [2026-12-08-stuck-drag-state.md](2026-12-08-stuck-drag-state.md).
 4. Unconditional re-enable on `.tapDisabledByTimeout` with no backoff/ceiling.
 5. `log()` does blocking write() on the hot path under --verbose/--dry-run.
 
