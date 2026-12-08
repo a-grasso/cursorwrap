@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
 
@@ -59,7 +59,7 @@ jobs:
   formula:
     # The formula lives in packaging/ and is only exercised when a tag ships it,
     # by which point a syntax error is already in the tap.
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
       - name: Rendered formula parses as Ruby
